@@ -1,9 +1,8 @@
 {
   "Exclude": [
     "^LICENSE$",
-    "^Makefile$",
-    "^internal/config/config_test\\.go$",
-    "^report\\.html$"
+    "^apply\\-settings\\.sh$",
+    "^check\\-drift\\.sh$"
   ],
   "Disable": {
     "IndentSize": true
