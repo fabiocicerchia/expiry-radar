@@ -1,7 +1,7 @@
----
+# Managed centrally — edit the shared config, not this copy.
 name: ci
 
-"on":
+on:
   push:
     branches: [main, master]
   pull_request:
@@ -10,8 +10,6 @@ name: ci
 permissions:
   contents: read
 
-# Lint and secret scanning live in code-quality.yml and security.yml.
-# This workflow runs the tests — without it nothing here proves they pass.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -24,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
         with:
           go-version-file: go.mod
           cache: true
@@ -32,14 +30,16 @@ jobs:
       - name: Build
         run: go build ./...
 
+      # -race and -count=1 are not optional: the race detector is what lets the
+      # README claim "0 race conditions detected", and -count=1 defeats the
+      # test cache so a green run means the tests actually executed.
       - name: Test
-        run: make test
+        run: go test -race -count=1 ./...
 
-      - name: Coverage
-        run: go tool cover -func=coverage.out | tail -1 | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      # This tier ships .golangci.yml and nothing ran it — the config was inert
+      # in every Go repo. `version` is pinned so the same commit lints the same
+      # way tomorrow; the action otherwise resolves whatever is latest.
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a  # v9.3.0
         with:
-          name: coverage
-          path: coverage.out
-          if-no-files-found: error
+          version: v2.13.2

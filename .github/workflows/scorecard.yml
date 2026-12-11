@@ -3,10 +3,9 @@
 # One `common` overlay covers public and private repos alike; the job below
 # guards itself instead of the overlay tree branching. OpenSSF Scorecard only
 # has anything to say about public repos, so on a private one this no-ops.
----
 name: scorecard
 
-"on":
+on:
   branch_protection_rule:
   schedule:
     - cron: "41 5 * * 2"
@@ -39,6 +38,6 @@ jobs:
           publish_results: true
 
       - name: Upload to code-scanning
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea  # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
         with:
           sarif_file: results.sarif

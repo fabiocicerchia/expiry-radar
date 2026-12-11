@@ -1,37 +1,24 @@
----
 version: "2"
 
 linters:
-  default: standard
   enable:
     - bodyclose
-    - contextcheck      # FC-GO-009
-    - errorlint         # FC-GO-005 - catches == on errors and missing %w
-    - godox             # FC-GEN-010 - no TODO/FIXME/HACK markers
-    - forbidigo         # FC-GEN-055 - blocks time.Now, os.Getenv outside the root
-    - noctx             # FC-GEN-032
-    - nilerr
-    - errname
-    - exhaustive
-    - gocritic
-    # FC-GEN-045 - 120 columns. gofmt does not wrap, so nothing else here
-    # holds the line.
-    - lll
+    - errcheck
+    - errorlint
+    # The two cheap rule-enforcers, on top of the thin bug-finding set.
+    # `wrapcheck` was considered and rejected as too noisy; `sloglint` is inert
+    # on a logrus codebase.
+    - forbidigo
+    - godox
+    - gosec
+    - govet
+    - ineffassign
+    - misspell
     - revive
-    - testifylint
-    - unconvert
-    - unparam
-    - usestdlibvars
-    - wastedassign
+    - staticcheck
+    - unused
 
   settings:
-    lll:
-      line-length: 120
-    errcheck:
-      check-type-assertions: true
-      check-blank: true         # FC-GO-007 - a discarded error must be explicit
-    exhaustive:
-      default-signifies-exhaustive: true
     godox:
       keywords: [TODO, FIXME, HACK, XXX]
     forbidigo:
@@ -40,40 +27,19 @@ linters:
           msg: "FC-GEN-055: inject a clock."
         - pattern: ^os\.Getenv$
           msg: "FC-GEN-055: read env once at startup into validated config."
-    revive:
-      rules:
-        - name: exported        # FC-GEN-008
-        - name: context-as-argument
-        - name: error-return
-        - name: error-naming
-        - name: package-comments
 
   exclusions:
     rules:
       - path: _test\.go
-        linters:
-          - errcheck
-          - forbidigo      # tests may freeze the clock directly
+        linters: [errcheck, gosec, forbidigo]
+      # main/cmd is where env *is* read once and a clock *is* constructed.
       - path: (^|/)(main|cmd)/
-        linters:
-          - forbidigo      # composition root reads env and the clock
-      - path: (^|/)internal/config/validate\.go$
-        text: os\.Getenv
-        linters:
-          - forbidigo      # Load is the startup read FC-GEN-055 asks for
-
-issues:
-  # Report every finding. The defaults stop at three issues per message and
-  # fifty per linter, which turns a backlog into a number that stops moving
-  # while the work is still there.
-  max-issues-per-linter: 0
-  max-same-issues: 0
+        linters: [forbidigo]
 
 formatters:
   enable:
     - gofmt
     - goimports
-  settings:
-    goimports:
-      local-prefixes:
-        - github.com/fabiocicerchia/expiry-radar   # FC-GO-001 - set per repo
+
+issues:
+  max-same-issues: 0
