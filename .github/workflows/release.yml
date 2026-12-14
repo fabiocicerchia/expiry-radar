@@ -1,34 +1,58 @@
----
+# Managed centrally — edit the shared config, not this copy.
+#
+# Rendered by check-drift.sh from repo-skeleton's overlays/release.yml, one
+# template for the whole fleet whose per-tier jobs sit in marked blocks; only the
+# blocks for this repo's tiers are kept. One template rather than one file per
+# tier because a repo is often several at once — a python package that also
+# ships an image and a Marketplace action needs the PyPI jobs, the image job and
+# the floating major tag together, and "last overlay wins" kept only one of them.
+#
+#   pydist      python with requirements-release.txt: sdist/wheel, attested,
+#               attached, optionally to PyPI
+#   goreleaser  go with .goreleaser.yaml: binaries and packages, attested
+#   extension   .github/workflows/publish-extension.yml exists: the editor
+#               extension, attached before the draft is published
+#   action      action.yml at the root: move the floating major tag
+#   docker      Dockerfile at the root: the multi-arch image (publish.yml)
+#
+# Only rendered into repos with a release-please-config.json; a repo without one
+# releases some other way and keeps it. The skeleton's own release.yml is the
+# plain common flow.
 name: release
 
 # release-please reads Conventional Commit messages on main and keeps an open
-# "release PR" with the next version bump + CHANGELOG. Merging that PR cuts a
-# draft GitHub Release for vX.Y.Z; the same run calls publish-extension.yml to
-# attach the .vsix, then publishes the draft — which is what creates the tag.
-# Draft first because releases here are immutable: once published, the assets
-# are frozen.
+# "release PR" with the next version bump + CHANGELOG. Merging that PR cuts the
+# release (vX.Y.Z tag + GitHub Release).
 #
 # Why this is two release-please jobs and not one — do not collapse them back:
-# a draft release has no git tag, publishing it is what creates the tag. A
-# single invocation cuts the release and then computes the next release PR in
-# the same run, while the release is still a draft — so there is no tag for the
-# version already in .release-please-manifest.json, release-please loses its
-# anchor, walks the entire history and opens a PR re-releasing everything.
-# Merging that cuts another release, which opens another PR, forever. So:
 #
-#   release-please   phase 1 — cut the draft release only
-#   extension        attach the .vsix
-#   publish-release  publish the draft -> tag exists
+# Repos in this portfolio cut a *draft* release ("draft": true in
+# release-please-config.json), because releases are immutable and assets can
+# only be attached while the release is still a draft. The draft is therefore
+# published last, once its assets are on it.
+#
+# A draft release has no git tag — publishing it is what creates the tag. A
+# single release-please invocation cuts the release and then, in the same run,
+# computes the next release PR. That second half would run while the release is
+# still a draft: no tag exists for the version already written to
+# .release-please-manifest.json, so release-please finds no anchor, walks the
+# entire commit history, and opens a release PR that re-releases everything.
+# Merging it cuts another release, which opens another PR, forever.
+#
+# So the next release PR must be computed *after* the draft is published:
+#
+#   release-please   phase 1 — cut the (draft) release only
+#   <asset jobs>     build assets and attach them to the draft
+#   publish-release  publish the draft -> the tag exists
+#   <after jobs>     whatever needs the tag: the image, the major tag
 #   release-pr       phase 2 — open/update the next release PR only
 
-"on":
+on:
   push:
     branches: [main]
 
-# Two pushes landing seconds apart start two release-pr jobs, and both update
-# refs/heads/release-please--branches--main — the loser dies on "Error updating
-# ref". Queue them rather than cancelling: a release interrupted half-way is
-# worse than a slow one.
+# Queue, don't cancel: two release-pr jobs racing both update the release-please
+# branch ref and the loser dies on "Error updating ref".
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -37,28 +61,88 @@ permissions:
   contents: read
 
 jobs:
+  # Phase 1 — cut the release for a just-merged release PR. No release PR is
+  # computed here; `release-pr` does that once the tag exists.
   release-please:
     runs-on: ubuntu-latest
     permissions:
-      contents: write  # create tags & releases
-      pull-requests: write  # open/update the release PR
+      contents: write # create tags & releases
+      pull-requests: write # label the merged release PR (autorelease: tagged)
     outputs:
-      release_created: ${{ steps.rp.outputs.release_created }}
-      tag_name: ${{ steps.rp.outputs.tag_name }}
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
-      - id: rp
+      - id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7  # v5.0.0
-        # The settings live in release-please-config.json rather than here,
-        # because `extra-files` — which is what keeps the VS Code extension's
-        # manifest on the same version as the tag — has no action input.
-        # `release-type: simple` is still the strategy; it tracks version.txt
-        # and CHANGELOG.md and is language-agnostic.
         with:
-          skip-github-pull-request: true  # phase 2 opens it, once the tag exists
+          # Manifest mode, not `release-type:`. The action has no `draft` input,
+          # and the draft is not optional here — see the header. So the release
+          # type lives in release-please-config.json alongside `"draft": true`.
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-pull-request: true
 
-  # The release release-please publishes carries GITHUB_TOKEN, and GitHub does
-  # not start workflows from GITHUB_TOKEN events — so the extension publish is
-  # called from here rather than hung off `on: release`.
+
+  artifacts:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # upload assets
+      id-token: write # keyless Sigstore signing
+      attestations: write # provenance attestation
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # The release is still a draft, so its tag does not exist yet.
+          ref: ${{ github.sha }}
+          fetch-depth: 0 # GoReleaser reads tag history for the changelog
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # a release builds clean, not from a cache main can write
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56  # v0.24.4
+
+      # Don't add `--skip=publish`: that builds a Homebrew cask and pushes it
+      # nowhere. Disable the *release* pipe in .goreleaser.yaml instead.
+      # `--skip=validate` because the tag does not exist until the draft ships.
+      - name: build
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de  # v7.3.0
+        with:
+          version: v2.16.0
+          args: release --clean --skip=announce,validate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Empty when unset, which makes a tap skip_upload rather than fail.
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          GORELEASER_CURRENT_TAG: ${{ needs.release-please.outputs.tag_name }}
+
+      # Verify with: gh attestation verify <file> --repo <owner>/<repo>
+      - name: sign
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
+            dist/*.apk
+            dist/*.pkg.tar.zst
+
+      # Artifacts only — dist/ also holds goreleaser's metadata and build dirs.
+      - name: upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          find dist -maxdepth 1 -type f \
+            \( -name '*.tar.gz' -o -name '*.deb' -o -name '*.rpm' \
+               -o -name '*.apk' -o -name '*.pkg.tar.zst' \
+               -o -name 'checksums.txt*' -o -name '*.sbom.json' \) \
+            -print0 | xargs -0 gh release upload "$TAG" --repo "$GITHUB_REPOSITORY"
+
+  # The repo's own publish-extension.yml; it attaches the packaged extension, so
+  # it runs while the release is still a draft.
   extension:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
@@ -73,103 +157,37 @@ jobs:
       VSCE_PAT: ${{ secrets.VSCE_PAT }}
       OVSX_PAT: ${{ secrets.OVSX_PAT }}
 
-  # Binaries, the deb/rpm/apk/Arch packages, one SBOM per archive and a cosign
-  # signature over the checksums — all of it from .goreleaser.yaml, so that
-  # `goreleaser release --snapshot` on a laptop produces the same set.
-  #
-  # `--skip=publish` because the draft release already exists and this job only
-  # attaches to it; `--skip=validate` because the tag it is building does not
-  # exist until the draft is published, and GORELEASER_CURRENT_TAG is what
-  # supplies the version in the meantime.
-  artifacts:
-    needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write  # upload assets to the release
-      id-token: write  # keyless signing via Sigstore
-      attestations: write  # record the provenance attestation
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          # The release is still a draft here, so its tag ref does not exist
-          # yet. This push *is* the release commit, so check that out instead.
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false  # a release builds clean, not from a cache main can write
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
-      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56  # v0.24.4
-
-      - name: build
-        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de  # v7.3.0
-        with:
-          version: v2.16.0
-          args: release --clean --skip=announce,validate
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Empty when the secret is not set, which makes the cask's
-          # skip_upload true rather than failing the release.
-          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          GORELEASER_CURRENT_TAG: ${{ needs.release-please.outputs.tag_name }}
-
-      # Keyless Sigstore signing — no long-lived key to store or rotate. Verify
-      # with: gh attestation verify <file> --repo <owner>/<repo>
-      - name: sign
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
-        with:
-          subject-path: |
-            dist/*.tar.gz
-            dist/*.deb
-            dist/*.rpm
-            dist/*.apk
-            dist/*.pkg.tar.zst
-
-      # Only the artifacts: dist/ also holds goreleaser's own metadata.json,
-      # config.yaml and one directory per build target, none of which belong on
-      # a release.
-      - name: upload
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.release-please.outputs.tag_name }}
-        run: |
-          find dist -maxdepth 1 -type f \
-            \( -name '*.tar.gz' -o -name '*.deb' -o -name '*.rpm' \
-               -o -name '*.apk' -o -name '*.pkg.tar.zst' \
-               -o -name 'checksums.txt*' -o -name '*.sbom.json' \) \
-            -print0 | xargs -0 gh release upload "$TAG"
-
-  # Immutable releases freeze a release's assets the moment it is published, so
-  # release-please cuts it as a draft (`draft: true` in
-  # release-please-config.json), the jobs above attach what belongs to it, and
-  # this one publishes it. Publishing is also what creates the tag. If an attach
-  # job fails the release stays a draft — a missing asset is recoverable, a
-  # published release without it is not.
+  # Publishing the draft creates the git tag that phase 2 anchors on. Last of
+  # the asset jobs: if one fails the release stays a draft — a missing asset is
+  # recoverable, a published release without it is not. A no-op when the
+  # release was never a draft.
   publish-release:
-    # Every asset — the .vsix and the binaries/packages — must be attached
-    # before this publishes the draft and freezes it.
-    needs: [release-please, extension, artifacts]
+    needs:
+      - release-please
+      - artifacts
+      - extension
     if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
     permissions:
-      contents: write  # publish the draft
+      contents: write # flip the draft to published
     steps:
-      - name: Publish the draft release
+      - name: Publish the release
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.release-please.outputs.tag_name }}
-        run: gh release edit "$TAG" --draft=false
+        run: gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
 
-  # Phase 2 — open/update the next release PR, now that `publish-release` has
-  # published the draft and the tag exists. `always()` because on an ordinary
-  # push no release was cut and `publish-release` is skipped, yet the release PR
-  # still has to be kept up to date; when a release *was* cut, `publish-release`
-  # must have succeeded, or there is no tag to anchor on and this would
-  # re-release the whole history.
+
+
+  # Phase 2 — open/update the next release PR, now that the tag exists.
+  #
+  # `always()` because on an ordinary push no release PR was merged, so
+  # `release-please` reports no release and `publish-release` is skipped — the
+  # release PR still has to be kept up to date. When a release *was* cut,
+  # `publish-release` must have succeeded: testing `!= 'failure'` would let
+  # this run when publishing was *skipped* because a job it needs failed,
+  # which leaves the release a draft with no tag to anchor on — the very loop
+  # this split exists to prevent.
   release-pr:
     needs: [release-please, publish-release]
     if: always()
@@ -179,19 +197,18 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pull-requests: write  # open/update the release PR
+      pull-requests: write # open/update the release PR
     steps:
-      # Same configuration as phase 1 — the two invocations must agree, and
-      # both read release-please-config.json by default.
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7  # v5.0.0
         with:
           # A release PR opened with GITHUB_TOKEN is authored by
           # `github-actions[bot]`, which is not a repo collaborator: every
           # `pull_request` workflow on that branch lands in `action_required`
-          # and waits for a human click, so the release PR never shows a CI
-          # result until someone approves 7 runs by hand. A PAT with
-          # contents+pull-requests write makes the PR author an identity with
-          # write access, and the checks just run. Falls back to GITHUB_TOKEN
-          # so a repo without the secret keeps today's behaviour.
+          # and waits for a human click. A PAT with contents+pull-requests write
+          # makes the PR author an identity with write access, and the checks
+          # just run. Falls back to GITHUB_TOKEN when the secret is absent.
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          # Must match phase 1's configuration exactly.
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
           skip-github-release: true
