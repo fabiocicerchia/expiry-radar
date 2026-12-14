@@ -7,7 +7,7 @@
 | latest   | ✅        |
 | < latest | ❌        |
 
-Only the latest release of `fabiocicerchia-expiry-radar` receives security fixes.
+Only the latest release of `expiry-radar` receives security fixes.
 
 ## Reporting a vulnerability
 
