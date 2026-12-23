@@ -181,6 +181,12 @@ describe('remove_entry', function()
     assert.same({ { host = 'a.example' } }, reparse(edit.remove_entry(before, 'endpoints', 4, 15)).endpoints)
   end)
 
+  it('does not end a string at an escaped quote', function()
+    local before = '{ "domains": ["a\\"],b", "c.example"] }'
+    local text = edit.remove_entry(before, 'domains', 1, before:find('"c.example"', 1, true))
+    assert.same({ 'a"],b' }, reparse(text).domains)
+  end)
+
   it('leaves an empty array rather than a broken one', function()
     local text = edit.remove_entry('{\n  "domains": [\n    "a.example"\n  ]\n}\n', 'domains', 3, 5)
     assert.same({}, reparse(text).domains)

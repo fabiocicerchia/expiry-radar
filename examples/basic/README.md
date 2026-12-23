@@ -15,7 +15,7 @@ cd examples/basic
 Output is a table ranked by priority, highest first — illustrative, since the
 real dates move every time the certificates rotate:
 
-```
+```text
 PRIORITY  BLAST  EXPIRES IN  KIND             NAME                    SOURCE        WHY
 0.73      0.70   21d         tls_cert         example.com             tls:endpoint  base tls_cert, internet-facing
 0.68      0.70   29d         tls_cert         wikipedia.org           tls:endpoint  base tls_cert, internet-facing

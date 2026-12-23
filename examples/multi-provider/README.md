@@ -59,7 +59,7 @@ file yours rather than a template.
 
 Naming a source this config did not enable is an error, not an empty report:
 
-```
+```sh
 $ ../../bin/expiry-radar -config expiry-radar.json -only fastly
 expiry-radar: unknown source "fastly" in -only; this config built: aws,
 cloudflare, domain:rdap, federation, gitlab, manual, okta, registrar, rotation,
