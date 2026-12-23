@@ -8,6 +8,10 @@
 std = "luajit"
 globals = { "vim" }
 
+-- Callbacks spell out the signature Neovim calls them with, used or not.
+unused_args = false
+
 -- busted's describe/it/before_each in the plugin's spec files.
-files["**/tests/**"] = { std = "+busted" }
+-- 431: a describe block may redefine a helper for its own cases.
+files["**/tests/**"] = { std = "+busted", ignore = { "431" } }
 files["**/spec/**"] = { std = "+busted" }

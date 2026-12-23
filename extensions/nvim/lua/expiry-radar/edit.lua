@@ -171,8 +171,7 @@ function M.invalid_expires(value)
   if not y then
     -- RFC 3339 proper, rather than "anything with digits in it": a value the
     -- editor accepts and the CLI refuses is the worst of both.
-    y, m, d = value:match('^(%d%d%d%d)%-(%d%d)%-(%d%d)[Tt]%d%d:%d%d:%d%d[%.%d]*([Zz]?[%+%-]?%d*:?%d*)$')
-    if not y then
+    if not value:match('^%d%d%d%d%-%d%d%-%d%d[Tt]%d%d:%d%d:%d%d[%.%d]*[Zz]?[%+%-]?%d*:?%d*$') then
       return 'use YYYY-MM-DD, or a full RFC 3339 timestamp'
     end
     y, m, d = value:match('^(%d%d%d%d)%-(%d%d)%-(%d%d)')
@@ -309,12 +308,14 @@ end
 --- The start and end offset of each element of an array, at its own depth only.
 local function element_spans(text, open, close)
   local spans = {}
-  local depth, in_string, start = 0, false, nil
+  local depth, in_string, escaped, start = 0, false, false, nil
   for i = open + 1, close - 1 do
     local ch = text:sub(i, i)
     if in_string then
-      if ch == '\\' then
-        i = i + 1
+      if escaped then
+        escaped = false
+      elseif ch == '\\' then
+        escaped = true
       elseif ch == '"' then
         in_string = false
       end
