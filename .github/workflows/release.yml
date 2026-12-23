@@ -82,7 +82,6 @@ jobs:
           manifest-file: .release-please-manifest.json
           skip-github-pull-request: true
 
-
   artifacts:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
@@ -176,8 +175,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.release-please.outputs.tag_name }}
         run: gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
-
-
 
   # Phase 2 — open/update the next release PR, now that the tag exists.
   #
