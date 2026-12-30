@@ -6,7 +6,7 @@ this page is the part a person has to write.
 
 ## Overview
 
-```
+```text
 cmd/expiry-radar   flags, exit codes, and where the report is written
       |
       v
@@ -25,7 +25,7 @@ internal/output    five renderers, one per file
 ## Components
 
 | Package | One job |
-|---|---|
+| --- | --- |
 | `cmd/expiry-radar` | Parse flags, load the config, run the collection, pick the sink, return an exit code. |
 | `internal/config` | Decode `expiry-radar.json` with `DisallowUnknownFields`, validate overrides and manual items at load, and build only the sources the file asked for. |
 | `internal/source` | `tls.go` (endpoint probes and the chain), `rdap.go` (registrar expiry, WHOIS fallback), `k8s.go` (TLS secrets plus their ingress context), `vault.go` (token and PKI mounts), `aws.go` (ACM, IAM keys, Secrets Manager), `manual.go` (what nothing can discover). |
@@ -41,14 +41,14 @@ expiry date makes the tool worse, not bigger.
 1. `config.Load` reads the file and rejects anything that would silently scan
    less — an unknown key, a glob `path.Match` cannot parse, a manual item with a
    misspelled kind.
-2. `config.File.Sources` constructs only the enabled sources. Nothing is enabled
+1. `config.File.Sources` constructs only the enabled sources. Nothing is enabled
    implicitly, and credentials come from the environment, never from the file.
-3. `source.CollectAll` runs each source and returns items **and** errors. A
+1. `source.CollectAll` runs each source and returns items **and** errors. A
    source that fails still returns what it managed to read; the failure goes to
    stderr and the process exits 3.
-4. `rank.Rank` scores and sorts. Overrides beat resource labels, which beat
+1. `rank.Rank` scores and sorts. Overrides beat resource labels, which beat
    inference.
-5. `output.RenderAt` renders to stdout or to the file named by `-out`. The clock
+1. `output.RenderAt` renders to stdout or to the file named by `-out`. The clock
    is a parameter, not a global, so an iCal feed can be diffed in a test.
 
 ## Decisions

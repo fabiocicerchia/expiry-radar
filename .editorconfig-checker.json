@@ -3,7 +3,11 @@
     "^LICENSE$",
     "^Makefile$",
     "^internal/config/config_test\\.go$",
-    "^report\\.html$"
+    "^report\\.html$",
+    "(^|/)specs/\\.atlas-specs\\.json$",
+    "^docs/index\\.html$",
+    "^extensions/vscode/package\\.json$",
+    "^internal/output/report\\.html\\.tmpl$"
   ],
   "Disable": {
     "IndentSize": true

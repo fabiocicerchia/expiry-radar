@@ -89,7 +89,7 @@ make install PREFIX=/usr/local  # -> /usr/local/bin
 
 ## Usage
 
-```
+```sh
 make build
 ./bin/expiry-radar -endpoints shop.example.com -domains example.com
 ./bin/expiry-radar -config expiry-radar.json -format ical -out renewals.ics

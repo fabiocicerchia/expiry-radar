@@ -15,7 +15,7 @@ make install    # or put it on your PATH: $GOBIN, $GOPATH/bin, or PREFIX=/usr/lo
 
 ## First run
 
-```
+```sh
 make build
 ./bin/expiry-radar -endpoints shop.example.com -domains example.com
 ./bin/expiry-radar -config expiry-radar.json -format ical -out renewals.ics

@@ -4,8 +4,8 @@ go 1.26
 
 // Minimum build toolchain: every govulncheck finding on this module is a
 // stdlib CVE fixed by 1.26.11 (crypto/tls, encoding/asn1, encoding/xml,
-// html/template, net/http, net/url).
-toolchain go1.26.11
+// html/template, net/http, net/url) or 1.26.12 (net/http/httputil).
+toolchain go1.26.12
 
 require (
 	github.com/aws/aws-sdk-go-v2 v1.48.0

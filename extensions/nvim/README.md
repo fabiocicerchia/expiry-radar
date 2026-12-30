@@ -33,7 +33,7 @@ generates its helptags — no plugin manager involved, and `git pull` updates it
 Otherwise, with a plugin manager — `setup()` is optional either way, since a
 command used before it runs gets the defaults.
 
-**lazy.nvim**
+**lazy.nvim**:
 
 ```lua
 {
@@ -45,7 +45,7 @@ command used before it runs gets the defaults.
 }
 ```
 
-**packer**
+**packer**:
 
 ```lua
 use({ 'fabiocicerchia/expiry-radar', config = function() require('expiry-radar').setup({}) end })

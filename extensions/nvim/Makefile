@@ -8,7 +8,8 @@ PLENARY ?= $(shell pwd)/.deps/plenary.nvim
 .PHONY: help test deps lint clean
 
 help: ## Show this help
-	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "};{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
+		awk 'BEGIN{FS=":.*?## "};{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
 
 deps: $(PLENARY) ## Fetch plenary.nvim, the only test dependency
 
